@@ -257,3 +257,89 @@ Large data files (raw hourly data, processed features, models) are not included;
 Python, pandas, NumPy, scikit-learn, XGBoost, TensorFlow/Keras, SHAP, matplotlib. Seed 42 throughout.
 
 
+-----
+
+#Project - 9
+# Stochastic Immuno-Queuing: CAR-T Cell Exhaustion and Tumour Suppression Thresholds
+
+A seeded discrete-event simulation that models CAR-T cells attacking a growing tumour as a queueing system, and asks which bottleneck shifts the 30-day tumour-escape threshold the most: **receptor availability**, **CAR-T killing efficiency**, or **CAR-T speed alone**.
+
+> All results are model-conditional and use synthetic inputs. The tipping point is model-conditional and should not be interpreted as a universal clinical threshold.
+
+## Idea
+
+- Each cancer cell is a **server** with a limited number of receptor slots.
+- Each CAR-T cell is a **customer**: it arrives, travels to the tumour, waits in a FIFO queue, binds, attacks, then kills or returns to the queue (serial killing). It can abandon the queue or die naturally.
+- The tumour grows logistically and supplies new servers.
+- **N_c** = initial cancer-cell count at which P(tumour survives at day 30) = 0.50. Higher N_c means stronger tumour control.
+
+## What is in the notebook
+
+`CART_immuno_queuing.ipynb` (executed, with outputs):
+
+1. **Discrete-event simulator**: priority-queue event calendar, 7 event types, 30-day horizon, exact cancer-cell balance check.
+2. **Part A, Poisson arrivals**: 2,880 fifteen-minute intervals; Kruskal-Wallis, Mann-Whitney, chi-square tests; Poisson MLE with CI; goodness of fit.
+3. **Part B, input validation**: 5,000 samples per input, moments, Spearman correlations, MLE / boundary-aware Triangular estimation, KS tests.
+4. **Part C, scenario study**: 12 scenarios x 12 loads x 50 replicates plus supplemental and boundary runs (8,500 simulations in total), Wilson intervals, logistic-regression N_c with 300-resample bootstrap CI, log-load interpolation, "not identifiable" rule.
+5. **Verification**: 12 automated checks plus a data audit.
+6. **8 required figures**, an extra speed figure, and written interpretation, limitations and conclusion.
+
+## Scenarios
+
+| Strategy | Arms |
+|---|---|
+| Baseline | 3 slots, killing Tri(30, 75, 180) min, mean speed 8.96 um/min |
+| Receptor availability | 1, 2, 3, 4, 5, 6 slots |
+| Killing efficiency | slow (1.5x longer), baseline, fast (2x shorter) |
+| CAR-T speed alone | slow (0.5x), fast (2x) |
+
+## Headline results (this run)
+
+| Scenario | N_c | vs baseline |
+|---|---|---|
+| Baseline | 1,433 (95% CI 1,412-1,453) | n/a |
+| 1 slot | 36 | -97.5% |
+| 2 slots | 445 | -69.0% |
+| 4 slots | 3,356 | +134.2% |
+| 5-6 slots, fast killing | not identifiable (no 0.5 crossing up to 20,000 cells) | n/a |
+| Slow killing | 393 | -72.6% |
+| Slow / fast speed | about 1,453 / 1,458 | +1.4% / +1.8% (within replicate noise) |
+
+Receptor availability gives the largest identifiable shift. Killing efficiency also matters. Speed alone has no detectable effect, because it only changes a travel time of a few minutes against a 30-day horizon. The strongest arms saturate the endpoint, so they cannot be ranked against each other. The arms are one-factor-at-a-time steps of different sizes, so "which matters more" depends on step size.
+
+## Repository layout
+
+```
+CART_immuno_queuing.ipynb
+README.md
+notebook_outputs/
+  A_arrivals/              Part A tables and Figures 1-2
+  B_inputs/                Part B tables and diagnostics
+  C_baseline/              simulation_runs.csv, survival tables, Figures 3 and 7
+  D_receptor_scenarios/    receptor arms, Figure 4
+  E_killing_scenarios/     killing arms, Figure 5
+  F_comparison/            final_tipping_point_summary.csv, evidence_register.csv, Figures 6 and 8
+  G_verification/          verification_checks.csv, audit_checks.csv
+  H_speed_scenarios/       speed arms
+  run_record.json          package versions, runtime, SHA-256 of every output
+```
+
+## How to run
+
+```bash
+pip install numpy scipy pandas matplotlib jupyter
+jupyter notebook CART_immuno_queuing.ipynb
+```
+
+The full sweep (8,500 runs) takes roughly 25-30 minutes on one CPU. The notebook loads `notebook_outputs/C_baseline/simulation_runs.csv` if it exists and only runs missing jobs. If you delete that file, it regenerates everything from scratch with the same seeds (seed rule: `seed_start + 1_000_000*r + N0`; Parts A and B use seed 777).
+
+## Limitations
+
+- Synthetic inputs; no distribution is fitted to real CAR-T data.
+- One-factor-at-a-time design; interactions are not explored.
+- Logistic-growth artifact near K = 20,000 (boundary runs are reported separately and excluded from the fit).
+- No antigen escape or spatial structure.
+- "Slots" are a proxy for effective binding accessibility, not a measured receptor count.
+- Modelling choices not fixed by the brief (for example, a slot is held during the binding delay) are listed in the notebook.
+
+
